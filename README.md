@@ -124,11 +124,26 @@ cat data/event_cards.json | python -m json.tool
 cat data/daily_content.json | python -m json.tool
 ```
 
-## 开发路线
+## 开发进度
 
-- [x] Phase 1 · MVP — 爬虫 + LLM 加工 + 审批看板
-- [ ] Phase 2 · 自动发布 — 公众号/小红书/抖音 API 对接
-- [ ] Phase 3 · 进阶 — 视频自动生成 + 数据分析 + 变现
+### 2026-06-28 完成
+
+- [x] 项目架构设计（5 个子系统）
+- [x] 精简为零依赖 MVP（移除 SQLite/Redis/Celery/Server酱）
+- [x] 三个爬虫：arXiv ✅、GitHub ✅、Product Hunt（RSS 无 AI 内容，待修复）
+- [x] L1 规则过滤（50+ AI 关键词 + 来源权重）
+- [x] LLM 五维评分（MiMo-v2.5-pro）
+- [x] 内容加工流水线（选题→深化→三态裂变→自评修正）— JSON 解析已修复
+- [x] 本地 Web 审批看板（首页 + 审批页 + 一键操作）
+- [x] 15 个单元测试全部通过
+
+### 待完成
+
+- [ ] 公众号/小红书/抖音自动发布
+- [ ] 定时调度（APScheduler 或 cron）
+- [ ] Product Hunt 爬虫修复（RSS 源不稳定）
+- [ ] 视频自动生成（TTS + FFmpeg）
+- [ ] 数据分析 + 变现模块
 
 ## 文档
 

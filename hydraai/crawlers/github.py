@@ -1,13 +1,11 @@
 """GitHub Trending crawler for AI/ML repositories."""
 
-import re
-from typing import List, Dict, Any
+from typing import Any, Dict, List
 
 import httpx
 
 from hydraai.crawlers.base import BaseCrawler
 
-GITHUB_TRENDING_URL = "https://github.com/trending"
 GITHUB_API = "https://api.github.com"
 
 
@@ -15,15 +13,16 @@ class GitHubCrawler(BaseCrawler):
     source_name = "github"
 
     def fetch_raw(self) -> List[Dict[str, Any]]:
-        """Fetch trending repos via GitHub search API (stars in last 7 days)."""
+        """Fetch recently created AI/ML repos sorted by stars."""
         from datetime import datetime, timedelta
 
         since = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+        # GitHub search doesn't support OR — use single query with broad terms
         params = {
-            "q": f"topic:artificial-intelligence OR topic:machine-learning OR topic:llm created:>{since}",
+            "q": f"llm created:>{since}",
             "sort": "stars",
             "order": "desc",
-            "per_page": 30,
+            "per_page": 20,
         }
         headers = {"Accept": "application/vnd.github.v3+json"}
 
@@ -32,6 +31,7 @@ class GitHubCrawler(BaseCrawler):
             params=params,
             headers=headers,
             timeout=30,
+            follow_redirects=True,
         )
         resp.raise_for_status()
         data = resp.json()

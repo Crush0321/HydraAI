@@ -7,7 +7,7 @@ import httpx
 
 from hydraai.crawlers.base import BaseCrawler
 
-ARXIV_API = "http://export.arxiv.org/api/query"
+ARXIV_API = "https://export.arxiv.org/api/query"
 AI_CATEGORIES = ["cs.AI", "cs.CL", "cs.CV", "cs.LG", "cs.MA"]
 
 
@@ -22,7 +22,7 @@ class ArxivCrawler(BaseCrawler):
             "sortOrder": "descending",
             "max_results": 50,
         }
-        resp = httpx.get(ARXIV_API, params=params, timeout=30)
+        resp = httpx.get(ARXIV_API, params=params, timeout=30, follow_redirects=True)
         resp.raise_for_status()
         return self._parse_atom(resp.text)
 

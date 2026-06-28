@@ -11,9 +11,12 @@ if [ ! -f .env ]; then
     exit 1
 fi
 
+# Activate venv
+source .venv/bin/activate
+
 # Install dependencies
 echo "📦 Installing dependencies..."
-pip install -r requirements.txt
+pip install -r requirements.txt -q
 
 # Ensure data directory
 mkdir -p data

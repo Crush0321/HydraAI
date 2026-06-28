@@ -16,7 +16,7 @@ class ProductHuntCrawler(BaseCrawler):
 
     def fetch_raw(self) -> List[Dict[str, Any]]:
         """Fetch recent AI-related Product Hunt launches via RSS."""
-        resp = httpx.get(PH_RSS_URL, timeout=30)
+        resp = httpx.get(PH_RSS_URL, timeout=30, follow_redirects=True)
         resp.raise_for_status()
         return self._parse_rss(resp.text)
 

@@ -58,6 +58,12 @@ class MiMoClient:
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
-            response_format="json_object",
         )
+        # Strip markdown code blocks if present
+        raw = raw.strip()
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[1] if "\n" in raw else raw[3:]
+            if raw.endswith("```"):
+                raw = raw[:-3]
+            raw = raw.strip()
         return json.loads(raw)
