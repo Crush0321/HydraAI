@@ -1,105 +1,123 @@
-"""Review dashboard routes -- mobile-first approval UI."""
+"""Review dashboard routes — mobile-first approval UI."""
 
-import json
-
-from fastapi import APIRouter, Request, Depends, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
 
-from hydraai.database import get_db
-from hydraai.models import EventCard, Content, CardStatus, ContentPlatform
-from hydraai.tasks import regenerate_content
+from hydraai.storage import (
+    get_card,
+    get_contents_by_card,
+    update_card,
+    update_content,
+    load_cards,
+    add_card,
+    add_content,
+)
 
 router = APIRouter()
 templates = Jinja2Templates(directory="hydraai/dashboard/templates")
 
 
+@router.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    """Show all cards with today's content status."""
+    cards = load_cards()
+    # Sort by created_at descending, show latest first
+    cards.sort(key=lambda c: c.get("created_at", ""), reverse=True)
+    return templates.TemplateResponse("home.html", {"request": request, "cards": cards})
+
+
 @router.get("/review/{card_id}", response_class=HTMLResponse)
-def review_page(card_id: int, request: Request, db: Session = Depends(get_db)):
+def review_page(card_id: str, request: Request):
     """Show the review page for a specific event card."""
-    card = db.query(EventCard).filter(EventCard.id == card_id).first()
+    card = get_card(card_id)
     if not card:
         raise HTTPException(status_code=404, detail="Card not found")
 
-    contents = db.query(Content).filter(Content.event_card_id == card_id).all()
-
-    # Parse extra_data JSON for each content
-    content_data = []
-    for c in contents:
-        extra = json.loads(c.extra_data) if c.extra_data else {}
-        content_data.append({
-            "id": c.id,
-            "platform": c.platform.value,
-            "title": c.title,
-            "body": c.body,
-            "extra": extra,
-            "status": c.status.value,
-        })
-
+    contents = get_contents_by_card(card_id)
     return templates.TemplateResponse("review.html", {
         "request": request,
         "card": card,
-        "contents": content_data,
+        "contents": contents,
     })
 
 
 @router.post("/api/approve/{card_id}")
-def approve_card(card_id: int, db: Session = Depends(get_db)):
-    """Approve all contents for a card -> trigger publishing."""
-    card = db.query(EventCard).filter(EventCard.id == card_id).first()
+def approve_card(card_id: str):
+    """Approve all contents for a card."""
+    card = get_card(card_id)
     if not card:
         raise HTTPException(status_code=404, detail="Card not found")
 
-    card.status = CardStatus.APPROVED
-    contents = db.query(Content).filter(Content.event_card_id == card_id).all()
-    for c in contents:
-        c.status = CardStatus.APPROVED
-    db.commit()
-
-    # Trigger publishing for each platform
-    for c in contents:
-        if c.platform == ContentPlatform.WECHAT:
-            from hydraai.tasks import publish_to_wechat
-            publish_to_wechat.delay(c.id)
-        # xiaohongshu and douyin publishing to be added in Phase 2
+    update_card(card_id, {"status": "approved"})
+    for c in get_contents_by_card(card_id):
+        update_content(c["id"], {"status": "approved"})
 
     return {"status": "approved", "card_id": card_id}
 
 
 @router.post("/api/reject/{card_id}")
-def reject_card(card_id: int, db: Session = Depends(get_db)):
+def reject_card(card_id: str):
     """Reject all contents for a card."""
-    card = db.query(EventCard).filter(EventCard.id == card_id).first()
+    card = get_card(card_id)
     if not card:
         raise HTTPException(status_code=404, detail="Card not found")
 
-    card.status = CardStatus.REJECTED
-    contents = db.query(Content).filter(Content.event_card_id == card_id).all()
-    for c in contents:
-        c.status = CardStatus.REJECTED
-    db.commit()
+    update_card(card_id, {"status": "rejected"})
+    for c in get_contents_by_card(card_id):
+        update_content(c["id"], {"status": "rejected"})
 
     return {"status": "rejected", "card_id": card_id}
 
 
-@router.post("/api/modify/{content_id}")
-def request_modify(content_id: int, request: Request, db: Session = Depends(get_db)):
-    """Request modification for a specific content."""
-    content = db.query(Content).filter(Content.id == content_id).first()
-    if not content:
-        raise HTTPException(status_code=404, detail="Content not found")
-
-    # Trigger async regeneration
-    regenerate_content.delay(content_id, "User requested modification")
-
-    return {"status": "modifying", "content_id": content_id}
-
-
 @router.get("/review/{card_id}/done", response_class=HTMLResponse)
-def review_done(request: Request, card_id: int, action: str = "approved"):
+def review_done(request: Request, card_id: str, action: str = "approved"):
     """Show success/rejection page after review action."""
     return templates.TemplateResponse("success.html", {
         "request": request,
         "action": action,
     })
+
+
+@router.get("/run")
+def run_pipeline():
+    """Run the full pipeline: crawl -> score -> generate content."""
+    import logging
+    logger = logging.getLogger(__name__)
+
+    # Step 1: Crawl
+    from hydraai.crawlers.arxiv import ArxivCrawler
+    from hydraai.crawlers.github import GitHubCrawler
+    from hydraai.crawlers.producthunt import ProductHuntCrawler
+
+    results = {}
+    for name, CrawlerClass in [
+        ("arxiv", ArxivCrawler),
+        ("github", GitHubCrawler),
+        ("producthunt", ProductHuntCrawler),
+    ]:
+        try:
+            count = CrawlerClass().run()
+            results[name] = count
+            logger.info(f"{name}: {count} new cards")
+        except Exception as e:
+            results[name] = f"error: {e}"
+            logger.error(f"{name} failed: {e}")
+
+    # Step 2: Score
+    from hydraai.llm.scorer import EventScorer
+    try:
+        scored = EventScorer().score_pending_cards()
+        results["scored"] = scored
+    except Exception as e:
+        results["scored"] = f"error: {e}"
+
+    # Step 3: Generate content
+    from hydraai.llm.pipeline import ContentPipeline
+    try:
+        pipeline_result = ContentPipeline().run_daily()
+        results["pipeline"] = pipeline_result
+    except Exception as e:
+        results["pipeline"] = f"error: {e}"
+
+    return results

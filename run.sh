@@ -14,26 +14,11 @@ fi
 # Install dependencies
 echo "📦 Installing dependencies..."
 pip install -r requirements.txt
-playwright install chromium
 
-# Start Redis (if not running)
-if ! pgrep -x redis-server > /dev/null; then
-    echo "🔴 Starting Redis..."
-    redis-server --daemonize yes
-fi
-
-# Initialize database
-echo "🗄️ Initializing database..."
-python -c "from hydraai.database import init_db; init_db()"
-
-# Start Celery worker in background
-echo "⚙️ Starting Celery worker..."
-celery -A hydraai.celery_app worker --loglevel=info --detach --logfile=celery_worker.log
-
-# Start Celery beat (scheduler)
-echo "⏰ Starting Celery beat..."
-celery -A hydraai.celery_app beat --loglevel=info --detach --logfile=celery_beat.log
+# Ensure data directory
+mkdir -p data
 
 # Start FastAPI server
 echo "🌐 Starting FastAPI server on port 8000..."
+echo "   打开 http://localhost:8000 访问控制台"
 uvicorn hydraai.main:app --host 0.0.0.0 --port 8000

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}HydraAI 首页{% endblock %}
+{% block content %}
+<div class="header">
+    <h1>🤖 HydraAI</h1>
+    <p class="subtitle">AI 情报 · 内容加工 · 一键发布</p>
+</div>
+
+<div class="actions" style="margin-bottom:24px">
+    <a href="/run" class="btn btn-approve" style="text-decoration:none;text-align:center">▶️ 立即运行 Pipeline</a>
+</div>
+
+{% if cards %}
+{% for card in cards %}
+<a href="/review/{{ card.id }}" class="event-card" style="display:block;text-decoration:none;color:inherit;margin-bottom:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span class="score">{{ card.get('total_score', 0) }}/50</span>
+        <span style="font-size:12px;color:#666">{{ card.get('source_name', '') }}</span>
+    </div>
+    <h3 style="font-size:15px;margin-bottom:4px">{{ card.title }}</h3>
+    <p style="font-size:13px;color:#888;margin:0">{{ card.get('summary', '')[:100] }}...</p>
+    <div style="margin-top:8px;font-size:12px">
+        {% if card.status == 'pending' %}⏳ 待评分
+        {% elif card.status == 'selected' %}✅ 已选中
+        {% elif card.status == 'ready' %}📋 待审批
+        {% elif card.status == 'approved' %}🎉 已通过
+        {% elif card.status == 'rejected' %}❌ 已跳过
+        {% else %}{{ card.status }}
+        {% endif %}
+    </div>
+</a>
+{% endfor %}
+{% else %}
+<div style="text-align:center;padding:60px 0;color:#666">
+    <p>📭 还没有情报卡片</p>
+    <p style="font-size:14px">点击上方「立即运行 Pipeline」开始抓取</p>
+</div>
+{% endif %}
+{% endblock %}

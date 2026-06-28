@@ -1,21 +1,32 @@
 """Tests for review dashboard."""
 
 from fastapi.testclient import TestClient
-from unittest.mock import patch
+
+from hydraai.config import settings
 
 
-def test_review_page_loads():
-    """Review page should return 200 with content cards."""
+def test_home_page(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", str(tmp_path))
     from hydraai.main import app
     with TestClient(app) as client:
-        resp = client.get("/review/1")
-        # Will return 200 or 404 depending on data, but should not crash
-        assert resp.status_code in (200, 404)
+        resp = client.get("/")
+        assert resp.status_code == 200
 
 
-def test_approve_endpoint():
-    """Approve endpoint should update content status."""
+def test_review_page_404(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", str(tmp_path))
     from hydraai.main import app
     with TestClient(app) as client:
-        resp = client.post("/api/approve/1")
-        assert resp.status_code in (200, 404)
+        resp = client.get("/review/nonexistent")
+        assert resp.status_code == 404
+
+
+def test_approve_endpoint(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", str(tmp_path))
+    from hydraai.main import app
+    from hydraai.storage import add_card
+    card = add_card({"title": "Test Card"})
+    with TestClient(app) as client:
+        resp = client.post(f"/api/approve/{card['id']}")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "approved"

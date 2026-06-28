@@ -29,4 +29,4 @@ def test_compute_hash_deterministic():
     h1 = compute_hash("hello world")
     h2 = compute_hash("hello world")
     assert h1 == h2
-    assert len(h1) == 64  # SHA-256 hex
+    assert len(h1) == 64

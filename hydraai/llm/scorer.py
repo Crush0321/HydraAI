@@ -1,31 +1,28 @@
 """L2 LLM-based event scoring using MiMo."""
 
-from typing import Dict, Any
-
-from sqlalchemy.orm import Session
+from typing import Any, Dict
 
 from hydraai.config import settings
 from hydraai.llm.client import MiMoClient
 from hydraai.llm.prompts import SCORE_EVENT_PROMPT
-from hydraai.models import EventCard, CardStatus
+from hydraai.storage import get_cards_by_status, update_card
 
 
 class EventScorer:
     """Scores event cards using MiMo five-dimension evaluation."""
 
-    def __init__(self, db: Session):
-        self.db = db
+    def __init__(self):
         self.llm = MiMoClient()
 
-    def score_card(self, card: EventCard) -> Dict[str, int]:
-        """Score a single event card. Returns dict with dimension scores."""
+    def score_card(self, card: Dict[str, Any]) -> Dict[str, int]:
+        """Score a single event card."""
         messages = [
             {
                 "role": "user",
                 "content": SCORE_EVENT_PROMPT.format(
-                    title=card.title,
-                    summary=card.summary,
-                    source_name=card.source_name,
+                    title=card["title"],
+                    summary=card.get("summary", ""),
+                    source_name=card.get("source_name", ""),
                 ),
             }
         ]
@@ -33,7 +30,6 @@ class EventScorer:
         return self._parse_scores(raw)
 
     def _parse_scores(self, raw: Dict[str, Any]) -> Dict[str, int]:
-        """Parse and validate scores from LLM response."""
         scores = {
             "importance": max(1, min(10, int(raw.get("importance", 5)))),
             "novelty": max(1, min(10, int(raw.get("novelty", 5)))),
@@ -45,33 +41,30 @@ class EventScorer:
         return scores
 
     def score_pending_cards(self) -> int:
-        """Score all pending event cards. Returns count of scored cards."""
-        pending = (
-            self.db.query(EventCard)
-            .filter(EventCard.status == CardStatus.PENDING)
-            .all()
-        )
+        """Score all pending event cards."""
+        pending = get_cards_by_status("pending")
         scored_count = 0
         for card in pending:
             try:
                 scores = self.score_card(card)
-                card.score_importance = scores["importance"]
-                card.score_novelty = scores["novelty"]
-                card.score_controversy = scores["controversy"]
-                card.score_monetization = scores["monetization"]
-                card.score_timeliness = scores["timeliness"]
-                card.total_score = scores["total"]
-
+                updates = {
+                    "score_importance": scores["importance"],
+                    "score_novelty": scores["novelty"],
+                    "score_controversy": scores["controversy"],
+                    "score_monetization": scores["monetization"],
+                    "score_timeliness": scores["timeliness"],
+                    "total_score": scores["total"],
+                }
                 if scores["total"] >= settings.score_pass_threshold:
-                    card.status = CardStatus.SELECTED
+                    updates["status"] = "selected"
                 elif scores["total"] >= settings.score_backup_threshold:
-                    card.status = CardStatus.PENDING  # stay in backup pool
+                    updates["status"] = "pending"
                 else:
-                    card.status = CardStatus.ARCHIVED
+                    updates["status"] = "archived"
 
+                update_card(card["id"], updates)
                 scored_count += 1
             except Exception:
-                continue  # skip cards that fail scoring
+                continue
 
-        self.db.commit()
         return scored_count
