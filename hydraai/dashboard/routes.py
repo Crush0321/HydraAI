@@ -57,7 +57,13 @@ def approve_card(card_id: int, db: Session = Depends(get_db)):
         c.status = CardStatus.APPROVED
     db.commit()
 
-    # TODO: trigger publishing tasks in Task 12
+    # Trigger publishing for each platform
+    for c in contents:
+        if c.platform == ContentPlatform.WECHAT:
+            from hydraai.tasks import publish_to_wechat
+            publish_to_wechat.delay(c.id)
+        # xiaohongshu and douyin publishing to be added in Phase 2
+
     return {"status": "approved", "card_id": card_id}
 
 

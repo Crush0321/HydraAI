@@ -105,3 +105,30 @@ def regenerate_content(self, content_id: int, comment: str):
         raise self.retry(exc=exc)
     finally:
         db.close()
+
+
+@app.task(bind=True, max_retries=2)
+def publish_to_wechat(self, content_id: int):
+    """Publish approved WeChat content."""
+    from hydraai.publishers.wechat import WeChatPublisher
+    from hydraai.database import SessionLocal
+    from hydraai.models import Content, CardStatus, ContentPlatform
+
+    db = SessionLocal()
+    try:
+        content = db.query(Content).filter(Content.id == content_id).first()
+        if not content or content.platform != ContentPlatform.WECHAT:
+            return {"status": "skip"}
+
+        publisher = WeChatPublisher()
+        result = publisher.publish_article(content.title, content.body)
+
+        if result["status"] == "published":
+            content.status = CardStatus.PUBLISHED
+            db.commit()
+
+        return result
+    except Exception as exc:
+        raise self.retry(exc=exc)
+    finally:
+        db.close()
