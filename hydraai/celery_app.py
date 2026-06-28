@@ -5,6 +5,9 @@ from celery.schedules import crontab
 
 from hydraai.config import settings
 
+# NOTE: broker and backend share the same Redis URL for local/dev.
+# In production, use separate Redis databases (e.g. redis://host:6379/0 vs /1)
+# to avoid result pollution and contention.
 app = Celery("hydraai", broker=settings.redis_url, backend=settings.redis_url)
 
 app.conf.update(
