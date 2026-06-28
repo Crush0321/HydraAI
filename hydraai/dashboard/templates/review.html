@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}审批 · HydraAI{% endblock %}
+{% block content %}
+<div class="header">
+    <h1>📋 今日内容审批</h1>
+    <div class="card-meta">
+        <span class="score">评分: {{ card.total_score }}/50</span>
+        <span class="source">来源: {{ card.source_name }}</span>
+    </div>
+</div>
+
+<div class="event-card">
+    <h2>{{ card.title }}</h2>
+    <p>{{ card.summary }}</p>
+    <a href="{{ card.source_url }}" target="_blank" class="source-link">查看原文 →</a>
+</div>
+
+<div class="contents">
+    {% for content in contents %}
+    <div class="content-card platform-{{ content.platform }}">
+        <div class="platform-badge">
+            {% if content.platform == 'wechat' %}📱 公众号
+            {% elif content.platform == 'xiaohongshu' %}📕 小红书
+            {% elif content.platform == 'douyin' %}🎵 抖音
+            {% endif %}
+        </div>
+        <h3>{{ content.title }}</h3>
+        <div class="content-body">{{ content.body[:800] }}{% if content.body|length > 800 %}...{% endif %}</div>
+        {% if content.extra.get('tags') %}
+        <div class="tags">
+            {% for tag in content.extra.tags %}
+            <span class="tag">{{ tag }}</span>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+
+<div class="actions">
+    <button class="btn btn-approve" onclick="approve()">✅ 通过</button>
+    <button class="btn btn-reject" onclick="reject()">❌ 跳过</button>
+</div>
+
+<script>
+async function approve() {
+    const resp = await fetch('/api/approve/{{ card.id }}', { method: 'POST' });
+    if (resp.ok) {
+        window.location.href = '/review/{{ card.id }}/done?action=approved';
+    }
+}
+async function reject() {
+    const resp = await fetch('/api/reject/{{ card.id }}', { method: 'POST' });
+    if (resp.ok) {
+        window.location.href = '/review/{{ card.id }}/done?action=rejected';
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}完成 · HydraAI{% endblock %}
+{% block content %}
+<div class="success-page">
+    <div class="success-icon">{% if action == 'approved' %}✅{% else %}❌{% endif %}</div>
+    <h1>{% if action == 'approved' %}已通过，正在发布...{% else %}已跳过{% endif %}</h1>
+    <a href="/" class="btn btn-back">返回首页</a>
+</div>
+{% endblock %}
